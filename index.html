@@ -387,8 +387,8 @@ function renderHist(){
   $('hist').innerHTML=runs.slice(0,14).map((r,i)=>{const n=nb(r);return `<button class="hr ${shown&&shown.date===r.date&&runs[0]!==r?'sel':''}" data-i="${i}"><span>${esc(r.date.slice(5).replace('-','/'))} ${esc(r.at?(d=>pad(d.getHours())+':'+pad(d.getMinutes()))(new Date(r.at)):'')}</span><span class="bar"><i class="${n?'':'z'}" style="width:${n?Math.max(6,n/mx*100):100}%"></i></span><b>${n}건</b></button>`}).join('');
 }
 /* ── 팀 공용 저장소 (Supabase) ── 관리자만 쓰기, 팀원은 읽기 */
-const SB_URL='https://nmxvcaqvblvaanxzrxyg.supabase.co';
-const SB_KEY='sb_publishable_ojeJ_l_ztRNO8JYdqvkioA_urzH-WM1';
+const SB_URL='https://uyhwutmjtrqzcljepkwd.supabase.co';
+const SB_KEY='sb_publishable_dsIz0fr4b5y9MWOkRDnt0w_tAhiu2kp';
 const T_RUNS='ad_onoff_runs',T_CFG='ad_onoff_config';
 let loaded=false;
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
