@@ -154,7 +154,7 @@ table{font-size:12px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <div class="st"><div class="ic ro"><svg class="i"><use href="#i-alert"/></svg></div><div><b class="ro" id="s1">–</b><small>확인 필요</small></div></div>
   <div class="st"><div class="ic br"><svg class="i"><use href="#i-meta"/></svg></div><div><b id="s2">–</b><small>메타 ON · 실제/시트</small></div></div>
   <div class="st"><div class="ic sk"><svg class="i"><use href="#i-g"/></svg></div><div><b id="s3">–</b><small>구글P ON · 실제/시트</small></div></div>
-  <div class="st"><div class="ic em"><svg class="i"><use href="#i-map"/></svg></div><div><b id="s4">–</b><small>구글D ON · 시트(권역)</small></div></div>
+  <div class="st"><div class="ic em"><svg class="i"><use href="#i-map"/></svg></div><div><b id="s4">–</b><small>구글D ON · 실제/시트</small></div></div>
   <div class="st"><div class="ic am"><svg class="i"><use href="#i-carrot"/></svg></div><div><b id="s5">–</b><small>당근 등 ON · 시트</small></div></div>
   <div class="st"><div class="ic"><svg class="i"><use href="#i-eye"/></svg></div><div><b id="s6">0</b><small>제외한 항목</small></div></div>
 </div></section>
@@ -216,12 +216,12 @@ const ico=n=>`<svg class="i"><use href="#i-${n}"/></svg>`;
 const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
 const SECS=['명사','원데이','리더스','글로벌'];
-let book=null,bookName='',meta=[],goog=[],mFiles=[],gFiles=[],result=null,shown=null,excludes=[],runs=[],fFlt='on',fCh='',admin=null;
+let book=null,bookName='',meta=[],goog=[],mFiles=[],gFiles=[],ags=[],aFiles=[],result=null,shown=null,excludes=[],runs=[],fFlt='on',fCh='',admin=null;
 
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1800)}
 
 function renderReq(){
-  const r=[[!!book,'전체광고비 현황 엑셀',book?bookName:'필수'],[mFiles.length>0,'메타 광고 세트 보고서',mFiles.length?`${mFiles.length}개 계정 · ${meta.length}개 세트`:'계정별로 여러 개'],[gFiles.length>0,'구글애즈 캠페인 보고서',gFiles.length?`${gFiles.length}개 계정 · ${goog.length}개 캠페인`:'계정별로 여러 개']];
+  const r=[[!!book,'전체광고비 현황 엑셀',book?bookName:'필수'],[mFiles.length>0,'메타 광고 세트 보고서',mFiles.length?`${mFiles.length}개 계정 · ${meta.length}개 세트`:'계정별로 여러 개'],[gFiles.length>0,'구글애즈 캠페인 보고서',gFiles.length?`${gFiles.length}개 계정 · ${goog.length}개 캠페인`:'계정별로 여러 개'],[aFiles.length>0,'구글 디맨드젠 광고그룹 보고서',aFiles.length?`${aFiles.length}개 파일 · ${ags.length}개 광고그룹`:'구글D 대조용']];
   $('req').innerHTML=r.map(([ok,t,f])=>`<div class="rq ${ok?'ok':''}"><span class="dot">${ok?ico('check'):''}</span><b>${esc(t)}</b><span class="f">${esc(f)}</span></div>`).join('');
   $('run').disabled=!book||(!mFiles.length&&!gFiles.length);
 }
@@ -237,6 +237,14 @@ async function readFiles(list){
       meta=meta.filter(m=>m.file!==f.name);
       for(const r of rows.slice(1))if(r[iN])meta.push({name:String(r[iN]).trim(),st:String(r[iS]||'').toLowerCase(),sp:+r[iSp]||0,file:f.name});
       if(!mFiles.includes(f.name))mFiles.push(f.name);continue}
+    const ai=rows.findIndex(r=>r&&r[0]==='광고그룹 상태');
+    if(ai>=0){
+      const h=rows[ai],iA=h.indexOf('광고그룹'),iC=h.indexOf('캠페인'),iS=h.indexOf('상태'),iR=h.indexOf('상태 이유'),iCo=h.indexOf('비용');
+      ags=ags.filter(g=>g.file!==f.name);
+      for(const r of rows.slice(ai+1)){if(!r[0]||String(r[0]).startsWith('전체')||!r[iA])continue;
+        const st=String(r[0]),st2=String(r[iS]||''),why=String(r[iR]||'');
+        ags.push({name:String(r[iA]).trim(),camp:String(r[iC]||'').trim(),st,st2,why,on:st==='사용중'&&!/일시중지|운영 불가능|삭제|종료/.test(st2)&&!/캠페인이 일시중지|캠페인이 종료|모든 광고그룹이 일시중지/.test(why),sp:+r[iCo]||0,file:f.name})}
+      if(!aFiles.includes(f.name))aFiles.push(f.name);continue}
     const hi=rows.findIndex(r=>r&&r[0]==='캠페인 상태');
     if(hi>=0){
       const h=rows[hi],iC=h.indexOf('캠페인'),iT=h.indexOf('캠페인 유형'),iCo=h.indexOf('비용'),iSt=h.indexOf('상태');
@@ -299,6 +307,7 @@ function run(){
   if(!tabs.length){toast('대조할 탭을 골라주세요');return}
   readInfo=[];let ev;try{ev=tabs.flatMap(parseTab)}catch(err){toast(err.message);$('notes').innerHTML=`<li>${esc(err.message)}</li>`;return}
   const out=[],notes=[];
+  const agSecs=new Set(SECS.filter(x=>ags.some(a=>a.camp.includes(x)||a.name.includes(x))));
   const push=(e,row,ch,s,p,pn,ssp,psp,msg)=>out.push({tab:e.tab,row,sec:e.sec,ev:`${e.date} ${e.loc} ${e.who}`.trim(),date:e.date,loc:e.loc,stat:e.stat,ch,s,p,pn,ssp,psp,bad:msg!=null,msg,raw:e.raw?e.raw.join(' / ')||'채널 ON/OFF 기록 없음':''});
   const diff=(s,p)=>s!==p?(s?'시트 ON, 실제 꺼짐':'시트 OFF, 실제 켜짐'):null;
   for(const e of ev){
@@ -311,12 +320,19 @@ function run(){
     }
     for(const m of ms.filter(m=>!used.has(m))){used.add(m);if(m.st==='active')push(e,e.row,'메타',null,true,m.name,null,m.sp,'실제 켜져 있는데 시트에 이 광고 세트의 ON/OFF 기록 없음')}
     const gs=goog.filter(g=>g.name.startsWith(key)&&!DG.test(g.type));
+    const as=ags.filter(a=>a.name.startsWith(key));
+    const doD=r=>{const a=as.find(x=>!used.has(x));if(!agSecs.has(e.sec)&&!a){push(e,r.row,'구글D',r.on,null,'권역 캠페인',r.sp,null,null);return}
+      if(a)used.add(a);const p=a?a.on:null;
+      push(e,r.row,'구글D',r.on,p,a?`${a.name} (${a.camp.replace(/^\d\d년\s*/,'')})`:'',r.sp,a?a.sp:null,!a?(r.on?'시트 ON인데 구글D 광고그룹 없음':null):r.on!==p?(r.on?(a.st==='사용중'?'시트 ON, 실제 꺼짐 (광고그룹은 켜져 있지만 캠페인이 꺼짐)':'시트 ON, 실제 광고그룹 꺼짐'):'시트 OFF, 실제 광고그룹 켜짐'):null)};
+    const isLG=['리더스','글로벌'].includes(e.sec);
     e.g.forEach((r,i)=>{
-      if(i>0&&['리더스','글로벌'].includes(e.sec)){push(e,r.row,'구글D',r.on,null,'권역 캠페인',r.sp,null,null);return}
+      if(i>0&&isLG){doD(r);return}
+      if(isLG&&e.g.length===1&&!gs.some(x=>!used.has(x))&&as.some(x=>!used.has(x))){doD(r);return}
       const g=gs.find(x=>!used.has(x));if(g)used.add(g);const p=g?g.st==='사용중':null;
       push(e,r.row,'구글P',r.on,p,g?g.name:'',r.sp,g?g.sp:null,!goog.length?null:!g?(r.on?(['리더스','글로벌'].includes(e.sec)&&e.g.length===1?'시트 ON인데 구글P 캠페인 없음 (이 행이 구글D라면 정상)':'시트 ON인데 구글에 캠페인 없음'):null):diff(r.on,p));
     });
     for(const g of gs.filter(g=>!used.has(g))){used.add(g);if(g.st==='사용중')push(e,e.row,'구글P',null,true,g.name,null,g.sp,'실제 켜져 있는데 시트에 구글 ON/OFF 기록 없음')}
+    for(const a of as.filter(a=>!used.has(a))){used.add(a);if(a.on)push(e,e.row,'구글D',null,true,a.name,null,a.sp,'실제 켜져 있는데 시트에 구글D ON/OFF 기록 없음')}
     for(const r of e.etc)push(e,r.row,'당근등',r.on,null,'보고서 없음',r.sp,null,null);
     const anyOn=[...e.meta,...e.g,...e.etc].some(r=>r.on);
     if(anyOn&&!e.stat)push(e,e.row,'J열',true,null,'',null,null,'광고 ON인데 J열(게재 상태) 비어 있음');
@@ -327,15 +343,18 @@ function run(){
   const rx=/^\d\d\.\d\d\.\d\d /;
   for(const m of meta.filter(m=>!used.has(m)&&m.st==='active'))out.push({tab:'-',row:'',sec:'',ev:m.name,date:m.name.slice(0,8),loc:m.name.slice(9).split(' ')[0],stat:'',ch:'메타',s:null,p:true,pn:m.name,ssp:null,psp:m.sp,bad:true,msg:'켜져 있는데 선택한 탭에 해당 행사 없음'});
   for(const g of goog.filter(g=>!used.has(g)&&g.st==='사용중'&&rx.test(g.name)&&!DG.test(g.type)))out.push({tab:'-',row:'',sec:'',ev:g.name,date:g.name.slice(0,8),loc:g.name.slice(9).split(' ')[0],stat:'',ch:'구글P',s:null,p:true,pn:g.name,ssp:null,psp:g.sp,bad:true,msg:'켜져 있는데 선택한 탭에 해당 행사 없음'});
+  for(const a of ags.filter(a=>!used.has(a)&&a.on&&rx.test(a.name)))out.push({tab:'-',row:'',sec:'',ev:a.name,date:a.name.slice(0,8),loc:a.name.slice(9).split(' ')[0],stat:'',ch:'구글D',s:null,p:true,pn:a.camp,ssp:null,psp:a.sp,bad:true,msg:'광고그룹이 켜져 있는데 선택한 탭에 해당 행사 없음'});
   const reg=goog.filter(g=>DG.test(g.type)||DG.test(g.name));
   if(reg.length){const on=reg.filter(g=>g.st==='사용중'),off=reg.filter(g=>g.st!=='사용중');
-    notes.push('구글D 권역 캠페인(행사별 1:1 대조 불가) — 켜짐: '+(on.map(g=>g.name.replace(/^\d\d년\s*/,'').replace(/\s*#디[맨멘]드젠/,'')+(g.st2&&!/^운영 가능$/.test(g.st2)?` (${g.st2})`:'')).join(', ')||'없음'));
+    notes.push((ags.length?'구글D 권역 캠페인 상태':'구글D 권역 캠페인(광고그룹 보고서가 없어 행사별 대조 안 함)')+' — 켜짐: '+(on.map(g=>g.name.replace(/^\d\d년\s*/,'').replace(/\s*#디[맨멘]드젠/,'')+(g.st2&&!/^운영 가능$/.test(g.st2)?` (${g.st2})`:'')).join(', ')||'없음'));
     if(off.length)notes.push('구글D 권역 캠페인 꺼짐: '+off.map(g=>g.name.replace(/^\d\d년\s*/,'').replace(/\s*#디[맨멘]드젠/,'')).join(', '))}
   const etcOn=out.filter(o=>o.ch==='당근등'&&o.s);
   if(etcOn.length)notes.push('당근·카카오·네이버는 보고서가 없어 확인 못 했어요. 시트상 ON: '+etcOn.map(o=>`${o.date} ${o.loc}`).join(', '));
   notes.push('시트 읽기 — '+readInfo.join(' | '));
   if(!meta.length)notes.push('메타 보고서가 없어 메타는 대조하지 않았어요.');
   if(!goog.length)notes.push('구글 보고서가 없어 구글은 대조하지 않았어요.');
+  if(!ags.length)notes.push('디맨드젠 광고그룹 보고서가 없어 구글D는 행사별로 대조하지 않았어요.');
+  else{const miss=['리더스','글로벌'].filter(x=>!agSecs.has(x));if(miss.length)notes.push(`${miss.join('·')} 디맨드젠 광고그룹 보고서가 없어 ${miss.join('·')} 구글D는 행사별로 대조하지 않았어요.`)}
   const cnt=c=>({s:out.filter(o=>o.ch===c&&o.s).length,p:out.filter(o=>o.ch===c&&o.p).length});
   const now=new Date();
   result={date:today(),at:now.toISOString(),tabs,out,notes,counts:{meta:cnt('메타'),gp:cnt('구글P'),gd:cnt('구글D'),etc:cnt('당근등')}};
@@ -357,7 +376,7 @@ function render(){
   const bad=r.out.filter(o=>o.bad),act=bad.filter(o=>!isEx(o)),ex=bad.filter(isEx);
   $('s1').textContent=act.length;$('badN').textContent=act.length;
   $('s2').textContent=`${r.counts.meta.p} / ${r.counts.meta.s}`;$('s3').textContent=`${r.counts.gp.p} / ${r.counts.gp.s}`;
-  $('s4').textContent=r.counts.gd.s;$('s5').textContent=r.counts.etc.s;$('s6').textContent=ex.length;
+  $('s4').textContent=r.counts.gd.p?`${r.counts.gd.p} / ${r.counts.gd.s}`:r.counts.gd.s;$('s5').textContent=r.counts.etc.s;$('s6').textContent=ex.length;
   const t=new Date(r.at);
   $('asof').textContent=`${r.date===today()?'오늘':r.date} ${pad(t.getHours())}:${pad(t.getMinutes())} · ${r.tabs.join(', ')}`;
   $('bad').innerHTML=act.length?act.map(o=>itemHTML(o,false)).join(''):`<div class="empty">${ico('check')} 시트 표시와 실제 상태가 모두 맞아요.</div>`;
@@ -373,7 +392,7 @@ function renderAll(){
   const rows=shown.out.filter(o=>(fFlt==='all'||(fFlt==='bad'?o.bad&&!isEx(o):(o.s||o.p)))&&(!fCh||o.ch===fCh)&&(!q||(o.ev+o.pn).includes(q)));
   $('allN').textContent=rows.length;
   const tg=(v,na)=>v==null?`<span class="tag t-na">${na}</span>`:v?'<span class="tag t-on">ON</span>':'<span class="tag t-off">OFF</span>';
-  $('allT').innerHTML=rows.map(o=>`<tr class="${o.bad&&!isEx(o)?'bad':''}"><td>${esc(o.tab)} ${esc(o.row)}</td><td>${esc(o.sec)}</td><td>${esc(o.ev)}</td><td>${esc(o.stat)}</td><td>${esc(o.ch==='당근등'?'당근 등':o.ch)}</td><td>${tg(o.s,'–')}</td><td>${tg(o.p,o.ch==='구글D'?'권역':o.ch==='당근등'?'확인 불가':'–')}</td><td class="nm">${esc(o.pn)}</td><td class="num">${won(o.ssp)}</td><td class="num">${won(o.psp)}</td></tr>`).join('')||'<tr><td colspan="10" class="empty">해당 항목 없음</td></tr>';
+  $('allT').innerHTML=rows.map(o=>`<tr class="${o.bad&&!isEx(o)?'bad':''}"><td>${esc(o.tab)} ${esc(o.row)}</td><td>${esc(o.sec)}</td><td>${esc(o.ev)}</td><td>${esc(o.stat)}</td><td>${esc(o.ch==='당근등'?'당근 등':o.ch)}</td><td>${tg(o.s,'–')}</td><td>${tg(o.p,o.ch==='구글D'?'보고서 없음':o.ch==='당근등'?'확인 불가':'–')}</td><td class="nm">${esc(o.pn)}</td><td class="num">${won(o.ssp)}</td><td class="num">${won(o.psp)}</td></tr>`).join('')||'<tr><td colspan="10" class="empty">해당 항목 없음</td></tr>';
 }
 function renderStatus(){
   const done=runs.some(r=>r.date===today())||(result&&result.date===today());if(!runs.length&&!result&&!loaded){return}
@@ -457,7 +476,7 @@ drop.addEventListener('drop',e=>{e.preventDefault();readFiles([...e.dataTransfer
 drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('fi').click()}});
 $('fi').addEventListener('change',e=>{readFiles([...e.target.files]);e.target.value=''});
 $('run').addEventListener('click',run);
-$('reset').addEventListener('click',()=>{book=null;bookName='';meta=[];goog=[];mFiles=[];gFiles=[];$('tabs').innerHTML='<span class="sub" style="display:block">전체광고비 엑셀을 넣으면 탭이 나타나요</span>';renderReq()});
+$('reset').addEventListener('click',()=>{book=null;bookName='';meta=[];goog=[];mFiles=[];gFiles=[];ags=[];aFiles=[];$('tabs').innerHTML='<span class="sub" style="display:block">전체광고비 엑셀을 넣으면 탭이 나타나요</span>';renderReq()});
 $('openUp').addEventListener('click',()=>{$('up').classList.remove('hide');$('up').scrollIntoView({behavior:'smooth',block:'start'})});
 $('closeUp').addEventListener('click',()=>$('up').classList.add('hide'));
 document.addEventListener('click',e=>{
